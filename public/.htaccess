@@ -1,0 +1,13 @@
+# Send every request that is not a real file or directory to the front
+# controller. This is what lets clean URLs like /products/5 work: the browser
+# asks for /products/5, no such file exists, so Apache rewrites the request to
+# index.php, which then routes it.
+
+RewriteEngine On
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [QSA,L]
+
+# Do not list directory contents if an index file is missing.
+Options -Indexes

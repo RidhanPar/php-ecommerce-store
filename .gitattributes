@@ -1,0 +1,2 @@
+# Keep line endings consistent across machines. Source files use LF.
+* text=auto eol=lf

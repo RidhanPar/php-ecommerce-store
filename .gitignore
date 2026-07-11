@@ -1,0 +1,15 @@
+# Dependencies (this project has none, but Composer would put them here)
+/vendor/
+
+# Environment overrides
+.env
+
+# Editor and OS noise
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Docker volume data if ever written locally
+/database/data/

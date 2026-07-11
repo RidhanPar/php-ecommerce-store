@@ -1,0 +1,46 @@
+# One command local stack: PHP/Apache plus MySQL.
+#   docker compose up --build
+# then open http://localhost:8080
+#
+# The web service reads its database settings from the environment, which is why
+# config/config.php falls back to these values.
+
+services:
+  web:
+    build: .
+    ports:
+      - "8080:80"
+    volumes:
+      # Mount the source so code edits appear without rebuilding the image.
+      - ./:/var/www/html
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: shop
+      DB_USER: shop
+      DB_PASS: shop
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: shop
+      MYSQL_USER: shop
+      MYSQL_PASSWORD: shop
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3307:3306"   # host 3307 to avoid clashing with a local MySQL on 3306
+    volumes:
+      # Anything in this folder runs the first time the database is created.
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  db_data:
