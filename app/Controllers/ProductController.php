@@ -12,16 +12,24 @@ use App\Models\Product;
 class ProductController extends Controller
 {
     /**
-     * GET /  -> the product listing.
+     * GET /  -> the product listing, optionally filtered by ?q= search term.
      */
     public function index(): void
     {
-        $products = Product::all($this->db);
+        // A search term is optional. trim() drops surrounding whitespace, and we
+        // treat an empty term as no search at all.
+        $term = trim((string) filter_input(INPUT_GET, 'q'));
+
+        $products = $term !== ''
+            ? Product::search($this->db, $term)
+            : Product::all($this->db);
+
         $cart = new Cart();
 
         $this->render('products/index', [
-            'title'     => 'Shop',
+            'title'     => $term !== '' ? "Search: {$term}" : 'Shop',
             'products'  => $products,
+            'search'    => $term,
             'cartCount' => $cart->count(),
         ]);
     }

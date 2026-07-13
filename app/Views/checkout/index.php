@@ -12,6 +12,7 @@ $base = $basePath ?? '';
         <h2>Your details</h2>
 
         <form method="post" action="<?= e($base) ?>/checkout" novalidate>
+            <?= csrf_field() ?>
             <div class="field">
                 <label for="name">Name</label>
                 <input type="text" id="name" name="name" value="<?= e($old['name'] ?? '') ?>"

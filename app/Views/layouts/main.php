@@ -31,6 +31,10 @@ $count = $cartCount ?? 0;
     </header>
 
     <main class="container main-content">
+        <?php foreach (($flashes ?? []) as $flash): ?>
+            <div class="flash flash-<?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
+        <?php endforeach; ?>
+
         <?= $content ?>
     </main>
 

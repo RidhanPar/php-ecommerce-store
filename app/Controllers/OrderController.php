@@ -3,7 +3,9 @@
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\Flash;
 use App\Models\Cart;
+use App\Models\InsufficientStockException;
 use App\Models\Order;
 
 /**
@@ -38,6 +40,8 @@ class OrderController extends Controller
      */
     public function place(): void
     {
+        $this->verifyCsrf();
+
         $cart = new Cart();
 
         if ($cart->isEmpty()) {
@@ -81,14 +85,23 @@ class OrderController extends Controller
         }
 
         // Input is clean. Persist the order inside a transaction (see Order).
-        $orderId = Order::create($this->db, $cart, [
-            'name'  => $name,
-            'email' => $email,
-        ]);
+        // If a product sold out between adding it and checking out, the model
+        // throws and we send the customer back to the cart with a message.
+        try {
+            $orderId = Order::create($this->db, $cart, [
+                'name'  => $name,
+                'email' => $email,
+            ]);
+        } catch (InsufficientStockException $e) {
+            Flash::error($e->getProductName() . ' just sold out. Please adjust your cart.');
+            $this->redirect('/cart');
+            return;
+        }
 
         // The order is safely stored, so the cart can be emptied.
         $cart->clear();
 
+        Flash::success('Your order was placed successfully.');
         $this->redirect('/order/' . $orderId);
     }
 

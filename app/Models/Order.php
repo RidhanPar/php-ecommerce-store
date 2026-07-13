@@ -8,9 +8,15 @@ use Throwable;
 /**
  * A placed order and its line items.
  *
- * create() writes the order and its items inside a database transaction so the
- * two tables can never disagree. If anything throws part way through, rollBack()
- * undoes every write and the customer is not left with a half saved order.
+ * create() writes the order and its items and decrements stock, all inside one
+ * database transaction so the tables can never disagree. If anything throws part
+ * way through, rollBack() undoes every write.
+ *
+ * Concurrency: two customers can reach checkout for the last unit at the same
+ * moment. To stop both succeeding, we lock each product row with
+ * SELECT ... FOR UPDATE inside the transaction. The second transaction waits for
+ * the first to commit before it can read the row, by which point the stock has
+ * already dropped, so it correctly sees there is none left.
  */
 class Order
 {
@@ -42,32 +48,48 @@ class Order
      * Persist a cart as a new order and return its id.
      *
      * @param array{name:string, email:string} $customer validated customer data
+     *
+     * @throws InsufficientStockException when a line exceeds available stock
      */
     public static function create(PDO $db, Cart $cart, array $customer): int
     {
         try {
             $db->beginTransaction();
 
-            $stmt = $db->prepare(
+            // Prepared statements reused across the loop below.
+            $lockStmt      = $db->prepare('SELECT stock FROM products WHERE id = :id FOR UPDATE');
+            $decrementStmt = $db->prepare('UPDATE products SET stock = stock - :qty WHERE id = :id');
+            $itemStmt      = $db->prepare(
+                'INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity)
+                 VALUES (:order_id, :product_id, :product_name, :unit_price, :quantity)'
+            );
+
+            // Check and lock every product before writing anything.
+            foreach ($cart->items() as $line) {
+                $lockStmt->execute([':id' => $line['id']]);
+                $row = $lockStmt->fetch();
+
+                if ($row === false || (int) $row['stock'] < $line['qty']) {
+                    // Roll back the whole transaction and tell the caller which
+                    // product ran out.
+                    throw new InsufficientStockException($line['name']);
+                }
+            }
+
+            // All lines are in stock. Create the order header.
+            $orderStmt = $db->prepare(
                 'INSERT INTO orders (customer_name, customer_email, total, created_at)
                  VALUES (:name, :email, :total, NOW())'
             );
-            $stmt->execute([
+            $orderStmt->execute([
                 ':name'  => $customer['name'],
                 ':email' => $customer['email'],
                 ':total' => $cart->total(),
             ]);
 
-            // The id the database assigned to the row we just inserted.
             $orderId = (int) $db->lastInsertId();
 
-            // One prepared statement reused for every line item. Preparing once
-            // and executing many times is both faster and cleaner.
-            $itemStmt = $db->prepare(
-                'INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity)
-                 VALUES (:order_id, :product_id, :product_name, :unit_price, :quantity)'
-            );
-
+            // Write each item and decrement its stock.
             foreach ($cart->items() as $line) {
                 $itemStmt->execute([
                     ':order_id'     => $orderId,
@@ -76,13 +98,23 @@ class Order
                     ':unit_price'   => $line['price'],
                     ':quantity'     => $line['qty'],
                 ]);
+
+                $decrementStmt->execute([
+                    ':qty' => $line['qty'],
+                    ':id'  => $line['id'],
+                ]);
             }
 
             $db->commit();
 
             return $orderId;
+        } catch (InsufficientStockException $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            // Let this specific error propagate so the controller can handle it.
+            throw $e;
         } catch (Throwable $e) {
-            // Undo everything if any step failed, then let the caller handle it.
             if ($db->inTransaction()) {
                 $db->rollBack();
             }

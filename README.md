@@ -1,5 +1,7 @@
 # PHP Store
 
+[![CI](https://github.com/RidhanPar/php-ecommerce-store/actions/workflows/ci.yml/badge.svg)](https://github.com/RidhanPar/php-ecommerce-store/actions/workflows/ci.yml)
+
 A small eCommerce storefront written in plain PHP with no framework. It exists to
 show PHP fundamentals done properly: a clear MVC structure, object oriented
 models, and database access through PDO with prepared statements.
@@ -10,12 +12,17 @@ visible and easy to defend in an interview.
 
 ## Features
 
-- Product listing and product detail pages
+- Product listing, product search, and product detail pages
 - Add to cart, update quantity, and remove
 - Cart stored in the session, so it survives between page loads
 - Checkout that validates input and saves an order to the database
+- Stock checked and decremented inside the order transaction, with row locking so
+  the last unit cannot be sold twice
+- CSRF protection on every form that changes state
+- One time flash messages for user feedback
 - Server side input validation and error handling
 - Responsive frontend in plain HTML, CSS, and vanilla JavaScript
+- Unit and integration tests run on every push by GitHub Actions
 
 ## Tech
 
@@ -71,16 +78,21 @@ php-ecommerce-store/
 ├── app/
 │   ├── Core/             The framework style plumbing we wrote by hand.
 │   │   ├── autoload.php  Loads classes by namespace (PSR-4 style).
-│   │   ├── helpers.php   Small functions used in views (e, money, url).
+│   │   ├── helpers.php   Small functions used in views (e, money, url, csrf_field).
 │   │   ├── Router.php    Maps a URL to a controller method.
-│   │   ├── Controller.php Base class: gives every controller a DB and a view.
+│   │   ├── Controller.php Base class: DB, view, CSRF check, flash.
 │   │   ├── Database.php  Builds and shares one PDO connection.
+│   │   ├── Csrf.php      Generates and validates the CSRF token.
+│   │   ├── Flash.php     One time messages stored in the session.
+│   │   ├── Env.php       Loads a .env file into the environment.
 │   │   └── View.php      Renders a template inside a layout.
 │   ├── Controllers/      Handle requests, call models, choose a view.
 │   ├── Models/           Product, Cart, Order. The data and the rules.
 │   └── Views/            Templates. HTML with small bits of PHP.
 ├── config/config.php     Database settings, read from the environment.
 ├── database/schema.sql   Tables and seed data.
+├── tests/                PHPUnit unit and integration tests.
+├── .github/workflows/    GitHub Actions CI.
 ├── docker/vhost.conf     Apache virtual host used by the Docker image.
 ├── Dockerfile
 └── docker-compose.yml
@@ -156,6 +168,12 @@ is printed, so text a user typed cannot inject HTML or script. Escaping on outpu
 is the defense against cross site scripting, the same way prepared statements are
 the defense against SQL injection.
 
+**CSRF tokens.** A secret random token is stored in the session and placed in a
+hidden field of every form that uses POST. A genuine submit sends the matching
+token back; a request forged by another site cannot read it, so it fails. See
+`app/Core/Csrf.php`. The comparison uses `hash_equals`, which runs in constant time
+so it does not leak, through timing, how many characters matched.
+
 ## Design decisions
 
 **No framework, but framework shaped.** The structure mirrors what Laravel or
@@ -176,9 +194,16 @@ name and unit price, so an order remains an accurate record even if the product 
 later renamed, repriced, or removed.
 
 **Order writes are wrapped in a transaction.** An order is one row in `orders` plus
-several rows in `order_items`. A transaction makes those writes all succeed or all
-fail together, so a crash can never leave a half saved order. See
-`app/Models/Order.php`.
+several rows in `order_items` plus a stock decrement on each product. A transaction
+makes those writes all succeed or all fail together, so a crash can never leave a
+half saved order. See `app/Models/Order.php`.
+
+**Stock is locked during checkout.** Two customers can reach the last unit at the
+same moment. Inside the order transaction each product row is read with
+`SELECT ... FOR UPDATE`, which locks it until the transaction commits. The second
+checkout waits, then reads the already reduced stock and correctly sees there is
+none left, so the same unit is never sold twice. If a line is short, the whole
+transaction rolls back and the customer is told which product sold out.
 
 **Post then redirect then get.** Every action that changes state uses POST and then
 redirects to a fresh GET page. Refreshing the result never resubmits the form, so
@@ -197,9 +222,48 @@ removing an item.
   no way in.
 - Prices are read from the database at add to cart time and never trusted from the
   browser, so a customer cannot change what they are charged.
+- A CSRF token is required on every state changing form, so another site cannot make
+  a logged in visitor's browser submit actions without their intent.
+- Stock is checked and decremented under a row lock inside the order transaction, so
+  the same unit cannot be oversold to two concurrent customers.
 - The application code lives above the web root, so source files cannot be fetched.
 - Database errors are logged and a generic message is shown, so internal details do
   not leak to visitors.
+
+## Configuration
+
+Settings are read from the environment, with fallbacks in `config/config.php`. For
+local work you can copy `.env.example` to `.env` and set your database credentials
+there; the front controller loads it at startup. The real `.env` is git ignored so
+credentials are never committed. Under Docker the values come from
+`docker-compose.yml` instead.
+
+## Testing
+
+The suite uses PHPUnit and is split in two.
+
+- Unit tests (`tests/Unit`) cover the cart logic, the CSRF token, and the helper
+  functions. They touch no database, so they run anywhere in a fraction of a second.
+- Integration tests (`tests/Integration`) run the product queries against a real
+  MySQL loaded with the seed data. They run when `DB_HOST` is set and skip cleanly
+  when it is not.
+
+Install the dev dependencies and run them:
+
+```
+composer install
+vendor/bin/phpunit --testdox
+```
+
+To include the integration tests, point them at a database first, for example by
+running inside the Docker stack with the `DB_*` variables set.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request. It validates
+`composer.json`, installs dependencies, lints every PHP file with `php -l`, starts a
+MySQL service, loads `database/schema.sql`, and runs the full test suite including
+the integration tests.
 
 ## A note on Composer
 
@@ -211,10 +275,9 @@ you prefer Composer's autoloader, run `composer dump-autoload` and include
 ## Possible next steps
 
 - User accounts and login
-- Stock decrement inside the order transaction
-- A CSRF token on the forms
-- Product search and categories
+- Product categories and filtering
 - An admin area for managing the catalogue
+- A payment provider integration at checkout
 
 ## License
 

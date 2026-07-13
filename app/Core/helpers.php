@@ -35,6 +35,18 @@ if (!function_exists('money')) {
     }
 }
 
+if (!function_exists('csrf_field')) {
+    /**
+     * Return a hidden input holding the CSRF token, to drop inside every form
+     * that uses POST. The token is read from the session via the Csrf class.
+     */
+    function csrf_field(): string
+    {
+        $token = \App\Core\Csrf::token();
+        return '<input type="hidden" name="_csrf" value="' . e($token) . '">';
+    }
+}
+
 if (!function_exists('url')) {
     /**
      * Build a URL that respects the configured base path.

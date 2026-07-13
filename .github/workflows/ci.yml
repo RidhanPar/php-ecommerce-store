@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    # A throwaway MySQL for the integration tests. It is seeded from schema.sql
+    # in a step below.
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: shop
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_USER: shop
+          MYSQL_PASSWORD: shop
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_mysql
+          coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress
+
+      - name: Lint every PHP file
+        run: find app public config tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Load database schema
+        run: mysql -h 127.0.0.1 -u root -proot < database/schema.sql
+
+      - name: Run the test suite
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: shop
+          DB_USER: shop
+          DB_PASS: shop
+        run: vendor/bin/phpunit

@@ -1,5 +1,11 @@
-# Dependencies (this project has none, but Composer would put them here)
+# Composer dependencies (installed with `composer install`)
 /vendor/
+composer.phar
+composer-setup.php
+
+# PHPUnit
+.phpunit.result.cache
+.phpunit.cache/
 
 # Environment overrides
 .env

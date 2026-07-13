@@ -19,6 +19,7 @@ $base = $basePath ?? '';
         <?php if ($product->inStock()): ?>
             <p class="stock in">In stock: <?= $product->getStock() ?> available</p>
             <form method="post" action="<?= e($base) ?>/cart/add" class="add-form detail-add">
+                <?= csrf_field() ?>
                 <input type="hidden" name="product_id" value="<?= $product->getId() ?>">
                 <label for="quantity">Quantity</label>
                 <input type="number" id="quantity" name="quantity" value="1" min="1"

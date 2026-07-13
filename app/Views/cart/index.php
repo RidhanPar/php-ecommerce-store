@@ -26,6 +26,7 @@ $base = $basePath ?? '';
                     <td data-label="Price"><?= money($line['price']) ?></td>
                     <td data-label="Quantity">
                         <form method="post" action="<?= e($base) ?>/cart/update" class="qty-form">
+                            <?= csrf_field() ?>
                             <input type="hidden" name="product_id" value="<?= (int) $line['id'] ?>">
                             <input type="number" name="quantity" value="<?= (int) $line['qty'] ?>"
                                    min="0" class="qty-input">
@@ -35,6 +36,7 @@ $base = $basePath ?? '';
                     <td data-label="Line total"><?= money($line['price'] * $line['qty']) ?></td>
                     <td>
                         <form method="post" action="<?= e($base) ?>/cart/remove">
+                            <?= csrf_field() ?>
                             <input type="hidden" name="product_id" value="<?= (int) $line['id'] ?>">
                             <button type="submit" class="btn btn-link">Remove</button>
                         </form>

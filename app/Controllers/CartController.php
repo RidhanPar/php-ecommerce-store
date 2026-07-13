@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\Flash;
 use App\Models\Cart;
 use App\Models\Product;
 
@@ -11,7 +12,8 @@ use App\Models\Product;
  *
  * The write actions (add, update, remove) all use POST and then redirect. This
  * is the post/redirect/get pattern: after a form submits we send the browser to
- * a fresh GET, so refreshing the resulting page never resubmits the form.
+ * a fresh GET, so refreshing the resulting page never resubmits the form. Each
+ * write action first verifies the CSRF token.
  */
 class CartController extends Controller
 {
@@ -35,6 +37,8 @@ class CartController extends Controller
      */
     public function add(): void
     {
+        $this->verifyCsrf();
+
         // filter_input reads from POST and validates in one step. A missing or
         // non-numeric value comes back as false, which we treat as invalid.
         $productId = filter_input(INPUT_POST, 'product_id', FILTER_VALIDATE_INT);
@@ -55,6 +59,7 @@ class CartController extends Controller
         $product = Product::find($this->db, $productId);
 
         if ($product === null || !$product->inStock()) {
+            Flash::error('That product is not available.');
             $this->redirect('/');
             return;
         }
@@ -62,6 +67,7 @@ class CartController extends Controller
         $cart = new Cart();
         $cart->add($product, $quantity);
 
+        Flash::success($product->getName() . ' was added to your cart.');
         $this->redirect('/cart');
     }
 
@@ -70,11 +76,14 @@ class CartController extends Controller
      */
     public function update(): void
     {
+        $this->verifyCsrf();
+
         $productId = filter_input(INPUT_POST, 'product_id', FILTER_VALIDATE_INT);
         $quantity  = filter_input(INPUT_POST, 'quantity', FILTER_VALIDATE_INT);
 
         if ($productId && $quantity !== false && $quantity !== null) {
             (new Cart())->setQuantity($productId, max(0, $quantity));
+            Flash::success('Cart updated.');
         }
 
         $this->redirect('/cart');
@@ -85,10 +94,13 @@ class CartController extends Controller
      */
     public function remove(): void
     {
+        $this->verifyCsrf();
+
         $productId = filter_input(INPUT_POST, 'product_id', FILTER_VALIDATE_INT);
 
         if ($productId) {
             (new Cart())->remove($productId);
+            Flash::success('Item removed from your cart.');
         }
 
         $this->redirect('/cart');

@@ -15,6 +15,7 @@ declare(strict_types=1);
 use App\Controllers\CartController;
 use App\Controllers\OrderController;
 use App\Controllers\ProductController;
+use App\Core\Env;
 use App\Core\Router;
 
 // Absolute path to the project root, one level above this public/ folder. Every
@@ -27,6 +28,9 @@ session_start();
 // Load the autoloader (finds classes by namespace) and the helper functions.
 require ROOT_PATH . '/app/Core/autoload.php';
 require ROOT_PATH . '/app/Core/helpers.php';
+
+// Load .env into the environment (if present) before config reads it.
+Env::load(ROOT_PATH . '/.env');
 
 $config = require ROOT_PATH . '/config/config.php';
 

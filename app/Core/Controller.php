@@ -33,8 +33,11 @@ abstract class Controller
      */
     protected function render(string $template, array $data = []): void
     {
-        // Every page gets the cart count so the header can show it.
+        // Shared data every page needs: the base path and any flash messages
+        // left over from a previous request.
         $data['basePath'] = $this->config['base_path'];
+        $data['flashes']  = Flash::pull();
+
         echo $this->view->render($template, $data);
     }
 
@@ -46,5 +49,22 @@ abstract class Controller
     {
         header('Location: ' . $this->config['base_path'] . $path);
         exit;
+    }
+
+    /**
+     * Reject the request unless it carries a valid CSRF token. Every controller
+     * action that handles a POST calls this first. See App\Core\Csrf for why.
+     */
+    protected function verifyCsrf(): void
+    {
+        $token = $_POST['_csrf'] ?? null;
+
+        if (!Csrf::validate(is_string($token) ? $token : null)) {
+            // 403 Forbidden: the request is understood but refused. We use a
+            // standard status code so every web server can emit it correctly.
+            http_response_code(403);
+            echo 'Your session has expired or the form token was invalid. Please go back and try again.';
+            exit;
+        }
     }
 }

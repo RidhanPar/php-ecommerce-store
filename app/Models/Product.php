@@ -79,6 +79,34 @@ class Product
     }
 
     /**
+     * Search products by name or description.
+     *
+     * The user's search term is wrapped with % wildcards and bound as a
+     * parameter, so even a term containing SQL characters is treated purely as
+     * text. This is the same prepared statement protection applied to a LIKE
+     * query.
+     *
+     * @return Product[]
+     */
+    public static function search(PDO $db, string $term): array
+    {
+        // Native prepared statements (emulation is off) require each named
+        // placeholder to appear once, so we bind two names to the same value.
+        $like = '%' . $term . '%';
+        $stmt = $db->prepare(
+            'SELECT * FROM products
+             WHERE name LIKE :name_term OR description LIKE :desc_term
+             ORDER BY id DESC'
+        );
+        $stmt->execute([':name_term' => $like, ':desc_term' => $like]);
+
+        return array_map(
+            static fn (array $row): self => self::fromRow($row),
+            $stmt->fetchAll()
+        );
+    }
+
+    /**
      * Find one product by id, or return null if it does not exist.
      *
      * This is the prepared statement in action. The SQL contains the placeholder
